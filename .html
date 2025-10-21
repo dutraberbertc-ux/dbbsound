@@ -1,0 +1,107 @@
+/**
+ * DB SOUND - Código Único Fullstack
+ * Backend + Frontend Web + Mobile via WebView
+ */
+
+require('dotenv').config();
+const express = require('express');
+const bodyParser = require('body-parser');
+const cors = require('cors');
+const { Pool } = require('pg');
+const axios = require('axios');
+const fs = require('fs');
+const path = require('path');
+
+const app = express();
+app.use(cors());
+app.use(bodyParser.json());
+app.use(bodyParser.urlencoded({ extended: true }));
+
+/** --- DATABASE --- **/
+const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+async function q(sql, params){ const r = await pool.query(sql, params); return r.rows; }
+
+/** --- API BACKEND --- **/
+app.get('/api/health', (req,res)=> res.json({ ok:true }));
+
+app.get('/api/categories', async (req,res)=>{
+  const rows = await q('SELECT id, title FROM categories ORDER BY title');
+  res.json(rows);
+});
+
+app.get('/api/novidades', async (req,res)=>{
+  const rows = await q('SELECT * FROM releases ORDER BY published_at DESC LIMIT 200');
+  res.json(rows);
+});
+
+/** --- MOCK WORKERS --- **/
+app.post('/workers/spotify', async (req,res)=>{ res.json({ok:true}); });
+app.post('/workers/deezer', async (req,res)=>{ res.json({ok:true}); });
+app.post('/workers/apple', async (req,res)=>{ res.json({ok:true}); });
+
+/** --- FRONTEND WEB EMBUTIDO --- **/
+const webHTML = `
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>DB Sound Web</title>
+<style>
+body{font-family:sans-serif;margin:0;padding:0;background:#111;color:#fff}
+h1{text-align:center}
+ul{list-style:none;padding:0}
+li{cursor:pointer;margin:5px 0;padding:5px;background:#222;border-radius:5px}
+iframe{display:block;margin-top:10px;}
+</style>
+</head>
+<body>
+<h1>DB Sound</h1>
+<ul id="musics"></ul>
+<div id="player"></div>
+<script>
+async function loadNovidades(){
+  const res = await fetch('/api/novidades');
+  const data = await res.json();
+  const list = document.getElementById('musics');
+  data.forEach(item=>{
+    const li = document.createElement('li');
+    li.textContent = item.title + ' - ' + item.source;
+    li.onclick = ()=>{ play(item); };
+    list.appendChild(li);
+  });
+}
+function play(item){
+  const player = document.getElementById('player');
+  if(!item) return;
+  if(item.source==='youtube') player.innerHTML='<iframe width="400" height="220" src="https://www.youtube.com/embed/'+item.source_id+'?autoplay=1"></iframe>';
+  else if(item.source==='spotify') player.innerHTML='<iframe width="400" height="120" src="https://open.spotify.com/embed/track/'+item.source_id+'"></iframe>';
+  else if(item.source==='deezer') player.innerHTML='<iframe width="400" height="120" src="https://widget.deezer.com/widget/dark/track/'+item.source_id+'"></iframe>';
+  else player.textContent='Fonte não suportada';
+}
+loadNovidades();
+</script>
+</body>
+</html>
+`;
+
+app.get('/', (req,res)=>{
+  res.send(webHTML);
+});
+
+/** --- MOBILE APP via WebView (simples) --- **/
+app.get('/mobile', (req,res)=>{
+  res.send(`
+    <!DOCTYPE html>
+    <html>
+    <head><meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DB Sound Mobile</title></head>
+    <body style="margin:0;padding:0;">
+      <iframe src="/" style="width:100%;height:100vh;border:none;"></iframe>
+    </body>
+    </html>
+  `);
+});
+
+/** --- START SERVER --- **/
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, ()=> console.log('DB Sound rodando em http://localhost:'+PORT));
